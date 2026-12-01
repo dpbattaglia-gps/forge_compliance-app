@@ -3,6 +3,20 @@
 All notable changes to the Forge Compliance product are documented here.
 Newest release first.
 
+## v1.3.144 — 2026-12-01
+
+### Business
+- Main service pricing now rolls each job’s price into the correct main service total.
+### Jobs
+- Clicking a next-step flag now opens one centered window to view and update all open flags.
+- Next-step notes and updates are easier to review in the job follow-up report.
+- Tooltips now help explain more job fields and actions.
+- The job create flow now includes main service selection.
+### Reports
+- The job follow-up report now uses a cleaner layout for next steps.
+### Settings
+- MongoDB can now recover file ownership after a restart issue without manual repair.
+
 ## v1.3.143 — 2026-11-20
 
 ### Jobs

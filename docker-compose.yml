@@ -5,13 +5,24 @@ services:
   mongo:
     image: mongo:7
     restart: unless-stopped
+    # Self-heal start-up (release/mongo-selfheal.sh): recovers after a crash or an unclean copy, and makes a safety copy before any repair.
+    # If the script file isn't next to this compose file, Mongo starts the normal way.
+    entrypoint: ["sh", "-c", "if [ -f /forge/mongo-selfheal.sh ]; then exec bash /forge/mongo-selfheal.sh \"$$@\"; else exec docker-entrypoint.sh \"$$@\"; fi", "--"]
+    command: ["mongod"]
+    stop_grace_period: 2m
+    environment:
+      MONGO_SELFHEAL: ${MONGO_SELFHEAL:-1}
+      MONGO_RUN_AS: ${MONGO_RUN_AS:-mongodb}
     volumes:
       - mongo_data:/data/db
+      - mongo_selfheal:/data/selfheal-backup
+      - ./mongo-selfheal.sh:/forge/mongo-selfheal.sh:ro
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 15s
       timeout: 5s
       retries: 5
+      start_period: 20m
 
   backend:
     image: ${BACKEND_IMAGE:?set BACKEND_IMAGE in .env}
@@ -81,6 +92,7 @@ services:
 
 volumes:
   mongo_data:
+  mongo_selfheal:
 
 networks:
   default:
