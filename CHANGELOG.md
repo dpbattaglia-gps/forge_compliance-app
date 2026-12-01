@@ -3,6 +3,14 @@
 All notable changes to the Forge Compliance product are documented here.
 Newest release first.
 
+## v1.3.146 — 2026-12-01
+
+### Setup
+- The Docker Compose setup was updated so single-server and replica-set installs use the right settings for each mode.
+- Single-server setups now honor more values from your `.env` file.
+- MongoDB keyfile handling was added for multi-node setups.
+- The repair toggle remains available for single-server installs and is disabled automatically for replica-set installs.
+
 ## v1.3.145 — 2026-12-01
 
 ### Platform

@@ -1,31 +1,35 @@
-# Forge Compliance — deploy stack (pull-only). Runs prebuilt GHCR images.
+# Forge Compliance — single-server stack (pull-only). Runs prebuilt GHCR images.
 # Usage:  cp .env.template .env  &&  edit .env (set JWT_SECRET)  &&  docker compose up -d
+# Keep mongo-selfheal.sh next to this file (it ships in the release). See DR_AND_FAILOVER.md §1b.
 
 services:
   mongo:
     image: mongo:7
     restart: unless-stopped
-    # Self-heal start-up (release/mongo-selfheal.sh): recovers after a crash or an unclean copy, and makes a safety copy before any repair.
-    # If the script file isn't next to this compose file, Mongo starts the normal way.
+    # Start-up check: fixes data-folder ownership after copies, runs a trial start (crash recovery),
+    # and on this single server repairs damaged files after a full safety copy. No script file = normal start.
+    # Do NOT add a "user:" line: set MONGO_RUN_AS instead, so ownership can be fixed.
     entrypoint: ["sh", "-c", "if [ -f /forge/mongo-selfheal.sh ]; then exec bash /forge/mongo-selfheal.sh \"$$@\"; else exec docker-entrypoint.sh \"$$@\"; fi", "--"]
     command: ["mongod"]
     stop_grace_period: 2m
     environment:
-      MONGO_SELFHEAL: ${MONGO_SELFHEAL:-1}
-      # Who owns /data/db and runs mongod (uid:gid on a NAS, e.g. 1000013:1000001). Don't also set "user:".
+      # Who owns /data/db and runs mongod: "mongodb" (image default) or a NAS uid:gid, e.g. 1000013:1000001.
       MONGO_RUN_AS: ${MONGO_RUN_AS:-mongodb}
-      # auto = repair damaged files on this single server (after a full safety copy); on / off to force.
+      # Optional: auto (= on for a single server) | on | off. MONGO_SELFHEAL=0 turns the whole check off.
       MONGO_SELFHEAL_REPAIR: ${MONGO_SELFHEAL_REPAIR:-auto}
+      MONGO_SELFHEAL: ${MONGO_SELFHEAL:-1}
+      # Name used in admin notices.
+      MONGO_SELFHEAL_NODE: ${NODE_ID:-this server}
     volumes:
-      - mongo_data:/data/db
-      - mongo_selfheal:/data/selfheal-backup
+      - ${MONGO_DATA_DIR:-mongo_data}:/data/db
+      - ${MONGO_SELFHEAL_DIR:-mongo_selfheal}:/data/selfheal-backup
       - ./mongo-selfheal.sh:/forge/mongo-selfheal.sh:ro
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 20m
+      start_period: 20m   # a repair on a big database can take a while; the app waits until Mongo answers
 
   backend:
     image: ${BACKEND_IMAGE:?set BACKEND_IMAGE in .env}
@@ -36,11 +40,17 @@ services:
     environment:
       MONGO_URL: mongodb://mongo:27017
       DB_NAME: ${DB_NAME:-forge_compliance}
+      DEMO_MODE: "0"
+      FORGE_ENV: ${FORGE_ENV:-production}
       JWT_SECRET: ${JWT_SECRET:?set a long random JWT_SECRET in .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_PASSWORD_FORCE_RESET: ${ADMIN_PASSWORD_FORCE_RESET:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-1}
       APP_BASE_URL: ${APP_BASE_URL:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       LICENCE_SERVER_URL: ${LICENCE_SERVER_URL:-https://forgecompliance.org}
+      NODE_ID: ${NODE_ID:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
@@ -49,7 +59,12 @@ services:
       CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
       CF_ACCESS_AUDIENCE: ${CF_ACCESS_AUDIENCE:-}
       CF_ACCESS_HOSTS: ${CF_ACCESS_HOSTS:-}
-      BACKUP_DIR: ${BACKUP_DIR:-}
+      # Microsoft Entra sign-in (optional; can also be set in Settings → Integrations). See ENTRA_OIDC_SETUP.md.
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+      ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-}
+      ENTRA_REDIRECT_URI: ${ENTRA_REDIRECT_URI:-}
+      BACKUP_DIR: ${BACKUP_DIR:-/backups}
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
       BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
       # API worker processes (default 1 — the app is async; raise only if a CPU core saturates).
@@ -58,6 +73,9 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY_PATH: ${VAPID_PRIVATE_KEY_PATH:-/secrets/private_key.pem}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
+      BLOCK_PRIVATE_URLS: ${BLOCK_PRIVATE_URLS:-}
+      PUBLIC_UPLOAD_LIMIT: ${PUBLIC_UPLOAD_LIMIT:-60}
+      PUBLIC_UPLOAD_WINDOW: ${PUBLIC_UPLOAD_WINDOW:-600}
       # Exact PDFs from Word templates via the gotenberg service below (leave empty to use simplified PDFs).
       GOTENBERG_URL: ${GOTENBERG_URL:-http://gotenberg:3000}
     volumes:
@@ -65,8 +83,8 @@ services:
       - ${BACKUP_HOST_DIR:-./backups}:/backups
       # Read-only mount holding the VAPID private_key.pem for Web Push (safe to omit if push is off).
       - ${VAPID_SECRETS_DIR:-./secrets}:/secrets:ro
-      # Mongo's self-heal folder, read-only: admins get a one-time notice if start-up fixed or repaired anything.
-      - mongo_selfheal:/selfheal:ro
+      # Mongo's self-heal folder (same as above), read-only: admins get a one-time notice if start-up fixed anything.
+      - ${MONGO_SELFHEAL_DIR:-mongo_selfheal}:/selfheal:ro
     expose:
       - "8001"
     networks: [default, pdf]
@@ -95,6 +113,7 @@ services:
     ports:
       - "${HTTP_PORT:-8080}:80"
 
+# Used only when MONGO_DATA_DIR / MONGO_SELFHEAL_DIR aren't set to host folders.
 volumes:
   mongo_data:
   mongo_selfheal:

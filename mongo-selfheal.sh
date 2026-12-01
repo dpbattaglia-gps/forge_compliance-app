@@ -68,6 +68,24 @@ fix_owner() {
 # Only for a plain `mongod` start; anything else (e.g. mongosh) passes straight through.
 case "${1:-mongod}" in mongod|-*) ;; *) handover "$@" ;; esac
 fix_owner
+# A read-only keyfile copied between servers often has the wrong owner or mode, and mongod refuses it.
+# Use a private copy owned by the run-as user with mode 400 (the original is never changed).
+stage_keyfile() {
+  local dst=/tmp/forge-keyfile
+  if cp "$1" "$dst" 2>/dev/null && chown "$OWN" "$dst" && chmod 400 "$dst"; then echo "$dst"; else echo "$1"; fi
+}
+if [ "$ROOT" = 1 ] && [ "$AS" != "root" ]; then
+  args=(); next=0
+  for a in "$@"; do
+    if [ "$next" = 1 ]; then a=$(stage_keyfile "$a"); next=0
+    elif [ "$a" = "--keyFile" ]; then next=1
+    elif [[ "$a" == --keyFile=* ]]; then a="--keyFile=$(stage_keyfile "${a#--keyFile=}")"
+    fi
+    args+=("$a")
+  done
+  set -- "${args[@]}"
+fi
+
 if [ ! -r "$DB" ] || [ ! -x "$DB" ]; then
   log "ERROR: Mongo (uid $(id -u)) can't read $DB, which is owned by $(stat -c '%u:%g' "$DB" 2>/dev/null)."
   log "  Fix: on the host run  sudo chown -R $(id -u):$(id -g) <your mongo data folder>"
