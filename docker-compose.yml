@@ -12,7 +12,10 @@ services:
     stop_grace_period: 2m
     environment:
       MONGO_SELFHEAL: ${MONGO_SELFHEAL:-1}
+      # Who owns /data/db and runs mongod (uid:gid on a NAS, e.g. 1000013:1000001). Don't also set "user:".
       MONGO_RUN_AS: ${MONGO_RUN_AS:-mongodb}
+      # auto = repair damaged files on this single server (after a full safety copy); on / off to force.
+      MONGO_SELFHEAL_REPAIR: ${MONGO_SELFHEAL_REPAIR:-auto}
     volumes:
       - mongo_data:/data/db
       - mongo_selfheal:/data/selfheal-backup
@@ -62,6 +65,8 @@ services:
       - ${BACKUP_HOST_DIR:-./backups}:/backups
       # Read-only mount holding the VAPID private_key.pem for Web Push (safe to omit if push is off).
       - ${VAPID_SECRETS_DIR:-./secrets}:/secrets:ro
+      # Mongo's self-heal folder, read-only: admins get a one-time notice if start-up fixed or repaired anything.
+      - mongo_selfheal:/selfheal:ro
     expose:
       - "8001"
     networks: [default, pdf]

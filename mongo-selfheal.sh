@@ -22,6 +22,22 @@ MARK="$DB/.forge-selfheal-failed"
 CHECK_LOG=/tmp/forge-selfheal-check.log
 ENTRY="${MONGO_SELFHEAL_ENTRY:-/usr/local/bin/docker-entrypoint.sh}"
 
+# MONGO_SELFHEAL_REPAIR: auto (default) = repair on a single server, never on a replica-set member
+# (decided from the mongod command in compose: --replSet, or replSetName in a --config file); on | off force it.
+REPAIR="${MONGO_SELFHEAL_REPAIR:-auto}"
+if [ "$REPAIR" = "auto" ]; then
+  REPAIR=on
+  for a in "$@"; do case "$a" in --replSet|--replSet=*) REPAIR=off ;; esac; done
+  cfg=$(printf '%s\n' "$@" | grep -A1 -E '^(--config|-f)$' | tail -n 1)
+  [ -n "$cfg" ] && [ -f "$cfg" ] && grep -q "replSetName" "$cfg" && REPAIR=off
+fi
+NODE="${MONGO_SELFHEAL_NODE:-$(hostname)}"
+# One line per event the app should tell admins about (the backend reads this folder read-only).
+event() {
+  local kind="$1" msg="$2" ts; ts=$(date -u +%FT%TZ)
+  msg=${msg//\\/\\\\}; msg=${msg//\"/\\\"}
+  { mkdir -p "$SNAPDIR" && printf '{"id":"%s-%s-%s","at":"%s","node":"%s","kind":"%s","message":"%s"}\n' "$NODE" "$ts" "$kind" "$ts" "$NODE" "$kind" "$msg" >> "$SNAPDIR/events.jsonl"; } 2>/dev/null
+}
 log() { local m; m="[forge-selfheal] $(date -u +%FT%TZ) $*"; echo "$m"; { echo "$m" >> "$DB/forge-selfheal.log"; } 2>/dev/null; }
 # MONGO_RUN_AS: who mongod runs as when the container starts as root (no `user:` line in compose).
 # "mongodb" (the image default, uid 999) or a numeric "uid:gid" matching your NAS folder, e.g. 1000013:1000001.
@@ -39,7 +55,13 @@ fix_owner() {
   bad=$(find "$DB" \( \! -user "${OWN%%:*}" -o \! -group "${OWN##*:}" -o \! -perm -u+rw \) -print 2>/dev/null | head -n 1)
   [ -n "$bad" ] || return 0
   log "data files aren't owned by $OWN (e.g. ${bad#$DB/} is $(stat -c '%u:%g' "$bad")), usually after copying them. Fixing ownership…"
-  chown -R "$OWN" "$DB" && chmod -R u+rwX "$DB" && log "ownership fixed" || log "WARNING: couldn't fix ownership (read-only mount or NAS ACLs?)"
+  local was; was=$(stat -c '%u:%g' "$bad")
+  if chown -R "$OWN" "$DB" && chmod -R u+rwX "$DB"; then
+    log "ownership fixed"
+    event ownership_fixed "The database files were owned by $was (usually after copying them) and were changed back to $OWN before MongoDB started. No data was changed."
+  else
+    log "WARNING: couldn't fix ownership (read-only mount or NAS ACLs?)"
+  fi
 }
 
 [ "${MONGO_SELFHEAL:-1}" = "1" ] || handover "$@"
@@ -50,6 +72,7 @@ if [ ! -r "$DB" ] || [ ! -x "$DB" ]; then
   log "ERROR: Mongo (uid $(id -u)) can't read $DB, which is owned by $(stat -c '%u:%g' "$DB" 2>/dev/null)."
   log "  Fix: on the host run  sudo chown -R $(id -u):$(id -g) <your mongo data folder>"
   log "  Or remove the 'user:' line from the mongo service and set MONGO_RUN_AS=$(id -u):$(id -g); the container then fixes ownership itself on every start."
+  event permission_problem "MongoDB on $NODE can't open its data folder: it's owned by $(stat -c '%u:%g' "$DB" 2>/dev/null) but MongoDB runs as $(id -u):$(id -g). Run sudo chown -R $(id -u):$(id -g) on the data folder, or remove the user: line and set MONGO_RUN_AS so it's fixed automatically."
   handover "$@"
 fi
 # A fresh, empty volume needs nothing else.
@@ -91,6 +114,7 @@ grep -E '"s":"(E|F)"' "$CHECK_LOG" | grep -v BACKTRACE | tail -n 8 | sed -E 's/.
 
 if grep -qiE "Operation not permitted|Permission denied|EACCES|EPERM" "$CHECK_LOG"; then
   log "Permission problem, not corruption: no repair attempted. Files are owned by $(stat -c '%u:%g' "$DB/WiredTiger.wt" 2>/dev/null); Mongo runs as ${RUN[*]:-uid $(id -u)}."
+  event permission_problem "MongoDB on $NODE couldn't open its data files (Operation not permitted). Check the data folder's owner, NAS ACLs, or whether it's on a share."
   log "  If ownership already matches, check for NAS ACLs or a read-only mount, or a Synology share / Drive / ShareSync folder (DR_AND_FAILOVER.md section 1)."
   handover "$@"
 fi
@@ -100,6 +124,13 @@ if grep -qiE "No space left|ENOSPC" "$CHECK_LOG"; then
 fi
 if ! grep -qiE "corrupt|checksum|WT_PANIC|WT_TRY_SALVAGE|WT_ERROR|unable to read|--repair|salvage" "$CHECK_LOG"; then
   log "The failure doesn't look like damaged data files, so no repair was attempted. Check the lines above."
+  handover "$@"
+fi
+if [ "$REPAIR" != "on" ]; then
+  log "Data files look damaged but automatic repair is OFF (MONGO_SELFHEAL_REPAIR=${MONGO_SELFHEAL_REPAIR:-auto}; replica-set member = off)."
+  log "  Replica set: stop this member, empty its data folder and start it again; it re-syncs from the healthy members."
+  log "  Single server: restore a backup, or set MONGO_SELFHEAL_REPAIR=on and restart."
+  event repair_needed "MongoDB on $NODE didn't start: its data files look damaged and automatic repair is off. On a replica set, empty this member's data folder and restart it so it re-syncs. On a single server, restore a backup or turn repair on."
   handover "$@"
 fi
 if [ -f "$MARK" ]; then
@@ -129,8 +160,10 @@ log "running mongod --repair (this can take a while on a large database)…"
 if trial; then
   rm -f "$MARK"
   log "repair succeeded. Starting normally. The original files are kept in $snap; delete it once you're happy."
+  event repaired "MongoDB on $NODE found damaged data files after an unclean shutdown and repaired them. A full copy of the files from before the repair is in the self-heal folder ($(basename "$snap")). Check recent records look right, then delete that copy."
   handover "$@"
 fi
 date -u +%FT%TZ > "$MARK"
+event repair_failed "MongoDB on $NODE couldn't repair its damaged data files and isn't running. The original files are untouched in the self-heal folder ($(basename "$snap")). Restore from a backup."
 log "Repair didn't fix it. Your data is untouched in $snap. Restore from a backup (DR_AND_FAILOVER.md) or contact support with $DB/forge-selfheal.log."
 handover "$@"

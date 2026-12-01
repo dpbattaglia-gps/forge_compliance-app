@@ -3,6 +3,11 @@
 All notable changes to the Forge Compliance product are documented here.
 Newest release first.
 
+## v1.3.145 — 2026-12-01
+
+### Platform
+- Mongo startup repair now runs automatically on single-server and replica-set deployments, and admins get one in-app and email notice when it makes changes.
+
 ## v1.3.144 — 2026-12-01
 
 ### Business
