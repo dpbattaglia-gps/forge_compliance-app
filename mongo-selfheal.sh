@@ -24,13 +24,12 @@ ENTRY="${MONGO_SELFHEAL_ENTRY:-/usr/local/bin/docker-entrypoint.sh}"
 
 # MONGO_SELFHEAL_REPAIR: auto (default) = repair on a single server, never on a replica-set member
 # (decided from the mongod command in compose: --replSet, or replSetName in a --config file); on | off force it.
+IS_RS=0
+for a in "$@"; do case "$a" in --replSet|--replSet=*) IS_RS=1 ;; esac; done
+cfg=$(printf '%s\n' "$@" | grep -A1 -E '^(--config|-f)$' | tail -n 1)
+[ -n "$cfg" ] && [ -f "$cfg" ] && grep -q "replSetName" "$cfg" && IS_RS=1
 REPAIR="${MONGO_SELFHEAL_REPAIR:-auto}"
-if [ "$REPAIR" = "auto" ]; then
-  REPAIR=on
-  for a in "$@"; do case "$a" in --replSet|--replSet=*) REPAIR=off ;; esac; done
-  cfg=$(printf '%s\n' "$@" | grep -A1 -E '^(--config|-f)$' | tail -n 1)
-  [ -n "$cfg" ] && [ -f "$cfg" ] && grep -q "replSetName" "$cfg" && REPAIR=off
-fi
+[ "$REPAIR" = "auto" ] && { [ "$IS_RS" = 1 ] && REPAIR=off || REPAIR=on; }
 NODE="${MONGO_SELFHEAL_NODE:-$(hostname)}"
 # One line per event the app should tell admins about (the backend reads this folder read-only).
 event() {
@@ -45,7 +44,13 @@ AS="${MONGO_RUN_AS:-mongodb}"
 case "$AS" in *:*) OWN="$AS" ;; *) OWN="$AS:$AS" ;; esac
 ROOT=0; [ "$(id -u)" = "0" ] && ROOT=1
 handover() {
-  if [ "$ROOT" = 1 ] && [ "$AS" != "mongodb" ] && [ "$AS" != "root" ] && [ "${1:-}" = "mongod" ]; then exec gosu "$AS" "$@"; fi
+  if [ "$ROOT" = 1 ] && [ "$AS" != "mongodb" ] && [ "$AS" != "root" ] && [ "${1:-}" = "mongod" ]; then
+    # We skip the stock entrypoint here, so do what it does: listen on all interfaces unless the command or a config file says otherwise.
+    local a bind=1
+    for a in "$@"; do case "$a" in --bind_ip|--bind_ip=*|--bind_ip_all|--config|--config=*|-f) bind=0 ;; esac; done
+    [ "$bind" = 1 ] && set -- "$@" --bind_ip_all
+    exec gosu "$AS" "$@"
+  fi
   exec "$ENTRY" "$@"
 }
 fix_owner() {
@@ -86,6 +91,38 @@ if [ "$ROOT" = 1 ] && [ "$AS" != "root" ]; then
   set -- "${args[@]}"
 fi
 
+# Rebuild requested from the app (Settings → Servers): keep a copy, empty the data folder, and let
+# MongoDB re-sync this member from the healthy ones. Replica-set members only.
+REQ="$SNAPDIR/requests/rebuild"
+[ "$ROOT" = 1 ] && mkdir -p "$SNAPDIR/requests" && chmod 1777 "$SNAPDIR/requests" 2>/dev/null
+if [ -f "$REQ" ]; then
+  rm -f "$REQ"
+  if [ "$IS_RS" != 1 ]; then
+    log "rebuild request ignored: this isn't a replica-set member"
+  elif [ -f "$DB/WiredTiger" ] || [ -n "$(ls -A "$DB" 2>/dev/null)" ]; then
+    need=$(du -sk "$DB" | awk '{print $1}'); avail=$(df -Pk "$SNAPDIR" 2>/dev/null | awk 'NR==2{print $4}')
+    if [ -z "$avail" ] || [ "$avail" -lt $((need + need / 10)) ]; then
+      log "rebuild NOT started: not enough free space in $SNAPDIR to keep a copy (need ~$((need / 1024)) MB)"
+      event rebuild_failed "The rebuild of $NODE didn't start: there isn't room in its self-heal folder to keep a copy of the old data (needs about $((need / 1024)) MB). Free some space and press Rebuild again."
+    else
+      snap="$SNAPDIR/prerebuild-$(date -u +%Y%m%d-%H%M%S)"
+      log "rebuild requested: copying the old data to $snap…"
+      if ! cp -a "$DB" "$snap"; then
+        rm -rf "$snap"
+        log "rebuild NOT started: copying the old data failed, nothing was deleted"
+        event rebuild_failed "The rebuild of $NODE didn't start: copying its old data failed, so nothing was deleted. Check the disk on that server."
+      elif ! find "$DB" -mindepth 1 -delete; then
+        log "WARNING: couldn't fully empty the data folder; the copy in $snap is kept"
+        event rebuild_failed "The rebuild of $NODE couldn't fully empty its data folder. Its old data is safe in $(basename "$snap"). Check the folder's permissions."
+      else
+        ls -1dt "$SNAPDIR"/prerebuild-* 2>/dev/null | tail -n +"$((KEEP + 1))" | xargs -r rm -rf
+        rm -f "$MARK"
+        log "data folder emptied: MongoDB now re-syncs this member from the healthy ones"
+        event rebuild_started "$NODE is rebuilding: its old data was copied to $(basename "$snap") in its self-heal folder and it's now copying everything back from the healthy members. That can take a while on a large database; it shows as STARTUP2 until it's done."
+      fi
+    fi
+  fi
+fi
 if [ ! -r "$DB" ] || [ ! -x "$DB" ]; then
   log "ERROR: Mongo (uid $(id -u)) can't read $DB, which is owned by $(stat -c '%u:%g' "$DB" 2>/dev/null)."
   log "  Fix: on the host run  sudo chown -R $(id -u):$(id -g) <your mongo data folder>"

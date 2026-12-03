@@ -3,6 +3,17 @@
 All notable changes to the Forge Compliance product are documented here.
 Newest release first.
 
+## v1.3.147 — 2026-12-03
+
+### Quotes
+- You can now undo an accepted, declined, or converted quote back to Sent with a required note.
+- Revisions now update the existing job’s PO instead of creating a second job.
+### Servers
+- The Servers tab now includes a Rebuild action for recovering a cluster.
+- The Servers tab now shows start-up history so you can review past launches.
+### Reliability
+- Fixed a backend start-up issue that could stop the app from launching.
+
 ## v1.3.146 — 2026-12-01
 
 ### Setup
