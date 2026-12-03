@@ -3,6 +3,14 @@
 All notable changes to the Forge Compliance product are documented here.
 Newest release first.
 
+## v1.3.148 — 2026-12-03
+
+### Quotes
+- Quote PDFs now always show the quote number in the reference field.
+- New quote tokens let you print the quote revision or the client PO separately.
+- Approved quotes now use the approval date as the issue date.
+- Approved quotes also push the valid-until date forward by the same number of days.
+
 ## v1.3.147 — 2026-12-03
 
 ### Quotes
