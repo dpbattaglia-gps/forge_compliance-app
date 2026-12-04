@@ -3,6 +3,22 @@
 All notable changes to the Forge Compliance product are documented here.
 Newest release first.
 
+## v1.3.149 — 2026-12-04
+
+### Access Control
+- Access Control now groups finer permissions under each area so you can manage access in smaller, clearer sections.
+- Each permission includes an info tooltip that explains what Off, Read, and Write allow.
+- New access settings start matched to each person’s existing Jobs access, so no one’s permissions changed when this launched.
+### Jobs
+- Jobs now support better linking to quotes while you build or edit a job.
+### Documents
+- File uploads now include a drop-zone helper to make adding files easier.
+- Purchase order files and document pack uploads have a smoother attachment flow.
+### Reports
+- Report review and approval screens were updated to reflect the new access rules.
+### Invoices
+- The invoice details dialog was refreshed to make reviewing invoice information easier.
+
 ## v1.3.148 — 2026-12-03
 
 ### Quotes
