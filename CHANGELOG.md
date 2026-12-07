@@ -3,6 +3,17 @@
 All notable changes to the Forge Compliance product are documented here.
 Newest release first.
 
+## v1.3.150 — 2026-12-07
+
+### Reports
+- Very large report pages are now split into browser-friendly sizes, improving PDF opening on Safari and iPads.
+- Managers can open report files without permission issues blocking access.
+- The report review screen now shows the photo pop-up correctly.
+- Approved reports now include the latest review state in their workflow.
+### Users
+- User profiles now support an admin opt-out setting.
+- The Users page now lets admins manage that opt-out setting.
+
 ## v1.3.149 — 2026-12-04
 
 ### Access Control
