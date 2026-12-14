@@ -3,6 +3,13 @@
 All notable changes to the Forge Compliance product are documented here.
 Newest release first.
 
+## v1.3.151 — 2026-12-14
+
+### Reports
+- You can reposition a signature on an approved service report without revoking approval, while keeping the original approval date, status, and audit trail.
+- Signed reports now preserve the exact signature size and box spacing you placed, so the burned-in stamp matches the preview.
+- The report review screen now includes a Reposition signature action for approved reports.
+
 ## v1.3.150 — 2026-12-07
 
 ### Reports

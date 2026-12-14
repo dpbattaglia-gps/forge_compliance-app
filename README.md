@@ -1,6 +1,6 @@
 # Forge Compliance
 
-**Version:** `v1.3.150` · released `2026-12-07`
+**Version:** `v1.3.151` · released `2026-12-14`
 
 Official **distribution** repository for **Forge Compliance** — the self‑hosted field operations
 & compliance platform: jobs, service reports with PDF sign‑off, on‑site sign‑on & attendance,
