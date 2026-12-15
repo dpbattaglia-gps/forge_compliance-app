@@ -3,6 +3,20 @@
 All notable changes to the Forge Compliance product are documented here.
 Newest release first.
 
+## v1.3.152 — 2026-12-15
+
+### PO Inbox
+- Added a new PO Inbox where users can upload PO PDFs or pull them from the connected mailbox.
+- Forge extracts PO number, client, total, and line items, then suggests matching quotes or jobs to allocate against.
+- POs stay open until fully assigned, with partial allocations kept open for the remaining amount.
+- Multi-target POs can be split across several jobs or quotes with separate amounts and line items.
+- PO revisions are grouped by PO number and client so related updates stay together.
+### Service reports
+- Added AI-assisted sign-off classification in Review & Sign when a report is not on the first-stage gate.
+- Users can review or edit the classification before moving forward.
+### Settings
+- Added PO mailbox settings so admins can configure the mailbox used for PO imports.
+
 ## v1.3.151 — 2026-12-14
 
 ### Reports
