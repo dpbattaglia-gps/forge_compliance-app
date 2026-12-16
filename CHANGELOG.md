@@ -3,6 +3,17 @@
 All notable changes to the Forge Compliance product are documented here.
 Newest release first.
 
+## v1.3.153 — 2026-12-16
+
+### Access control
+- Purchase orders now have their own access switch, so you can control PO Inbox separately from Quotes.
+- PO Inbox access still follows Quotes by default, so existing quote permissions keep working until you change them.
+- PO Inbox permissions now cover the inbox, routes, and attachments.
+### Reports
+- You can mark job types as not report-tracked when reports are not required for that work.
+- You can also override report tracking on individual jobs from the Job Overview report section.
+- Jobs that are exempt from report tracking are removed from due lists, tiles, and notifications.
+
 ## v1.3.152 — 2026-12-15
 
 ### PO Inbox
