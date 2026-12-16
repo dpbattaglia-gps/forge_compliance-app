@@ -3,6 +3,17 @@
 All notable changes to the Forge Compliance product are documented here.
 Newest release first.
 
+## v1.3.154 — 2026-12-16
+
+### PO Inbox
+- All email attachments are now preserved and previewable, except inline signature and logo images.
+- You can open each attachment in its own tab, alongside the email message.
+- You can mark which attachment is the purchase order, so allocation uses the right file.
+- The PO document is clearly flagged, with an option to mark it as “not the PO.”
+- Expired, lapsed, and declined quotes now appear in PO matching suggestions.
+- Attachments sent with the PO now make that quote a stronger match, and the best match can be preselected.
+- Manual quote search now includes every quote except superseded revisions.
+
 ## v1.3.153 — 2026-12-16
 
 ### Access control
