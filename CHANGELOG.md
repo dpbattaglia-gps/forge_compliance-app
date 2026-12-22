@@ -3,6 +3,34 @@
 All notable changes to the Forge Compliance product are documented here.
 Newest release first.
 
+## v1.3.155 — 2026-12-22
+
+### Purchasing
+- PO Inbox now auto-matches purchase orders to related quotes and jobs, so status updates without manual handling.
+- PO Inbox now flags over-assignment and lets you confirm before allocating too much against a PO.
+- PO details now show quotes and jobs side by side, with suggested matches folded into the same view.
+- PO emails now keep attachments from earlier mailbox polls and can read scanned PDFs and photos more reliably.
+### Jobs
+- Job closing now follows a configurable rule: sent, paid, or manual.
+- Jobs with unfinished milestones cannot be closed.
+- The job status previously labeled Scheduled now appears as Created.
+- You can now email the client that works are complete from jobs without a report.
+- You can now request a new invoice from a job, including from the completion email flow.
+### Service reports
+- Report review now highlights the stage-one outcome above the notes.
+- The send dialog now opens with only this job’s files selected, with an option to include equipment history.
+- Service report emails now include outcome and next-steps tokens.
+- The default service report email body now includes the outcome summary.
+### Quotes
+- Optional quote extras now appear below the totals in a grouped layout.
+### Sign-off and follow-up
+- Accepted quotes no longer close their follow-up flag immediately.
+- Follow-up flags now stay open until the linked job is done and marked complete, or the job is closed.
+- Reviewers can now close partial follow-up flags from the origin-flag panel.
+### Reports and PDFs
+- Site status reports now include clearer summary buckets for current, client, scheduled, and next service.
+- Site status report PDFs now include an at-a-glance section.
+
 ## v1.3.154 — 2026-12-16
 
 ### PO Inbox
